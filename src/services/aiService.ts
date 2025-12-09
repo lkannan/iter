@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { TripRequest, Itinerary, DayItinerary, MapLocation } from '../types';
 
 // Mock geocoding data for Indian cities
@@ -26,7 +26,7 @@ const CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
 };
 
 /**
- * AI Service using Google Generative AI SDK with JSON mode
+ * AI Service using Google Generative AI SDK
  */
 export const aiService = {
     async generateItinerary(request: TripRequest): Promise<Itinerary> {
@@ -46,83 +46,135 @@ export const aiService = {
     async callGeminiAPI(request: TripRequest, apiKey: string): Promise<Itinerary> {
         const genAI = new GoogleGenerativeAI(apiKey);
 
-        // Define the JSON schema for structured output
-        const model = genAI.getGenerativeModel({
-            model: "gemini-1.5-flash",
-            generationConfig: {
-                temperature: 0.7,
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: SchemaType.OBJECT,
-                    properties: {
-                        days: {
-                            type: SchemaType.ARRAY,
-                            items: {
-                                type: SchemaType.OBJECT,
-                                properties: {
-                                    day: { type: SchemaType.NUMBER },
-                                    title: { type: SchemaType.STRING },
-                                    activities: {
-                                        type: SchemaType.ARRAY,
-                                        items: { type: SchemaType.STRING }
-                                    },
-                                    breakfast: { type: SchemaType.STRING },
-                                    lunch: { type: SchemaType.STRING },
-                                    dinner: { type: SchemaType.STRING },
-                                    accommodation: { type: SchemaType.STRING },
-                                    estimatedCost: { type: SchemaType.NUMBER }
-                                },
-                                required: ["day", "title", "activities", "estimatedCost"]
-                            }
-                        },
-                        totalEstimatedCost: { type: SchemaType.NUMBER }
-                    },
-                    required: ["days", "totalEstimatedCost"]
-                }
-            }
-        });
+        // Use gemini-1.5-flash which supports JSON mode
+        // If this fails, we'll try gemini-pro as fallback
+        let model;
+        let useJsonMode = true;
 
-        const prompt = this.buildPrompt(request);
+        try {
+            model = genAI.getGenerativeModel({
+                model: "gemini-2.0-flash", // Using 2.0 which is available
+                generationConfig: {
+                    temperature: 0.7,
+                    responseMimeType: "application/json",
+                }
+            });
+        } catch {
+            // Fallback to gemini-2.0-flash-lite without JSON mode
+            console.log("Falling back to gemini-2.0-flash-lite without JSON mode");
+            model = genAI.getGenerativeModel({
+                model: "gemini-2.0-flash-lite",
+                generationConfig: {
+                    temperature: 0.7,
+                }
+            });
+            useJsonMode = false;
+        }
+
+        const prompt = this.buildPrompt(request, useJsonMode);
 
         try {
             const result = await model.generateContent(prompt);
             const response = await result.response;
             const text = response.text();
 
+            console.log("Gemini API Response:", text);
+
             // Parse the JSON response
-            const aiData = JSON.parse(text);
+            let aiData;
+            try {
+                // Try to extract JSON from the response
+                const jsonMatch = text.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    aiData = JSON.parse(jsonMatch[0]);
+                } else {
+                    throw new Error("No JSON found in response");
+                }
+            } catch (parseError) {
+                console.error("Failed to parse Gemini response as JSON:", parseError);
+                console.log("Raw response:", text);
+                // Fall back to mock if parsing fails
+                return this.generateMockItinerary(request);
+            }
 
             // Transform AI response to our Itinerary format
             const itinerary: Itinerary = {
                 tripRequest: request,
                 days: aiData.days.map((day: any) => ({
                     day: day.day,
-                    title: day.title,
-                    activities: day.activities,
+                    title: day.title || `Day ${day.day}: Exploring ${request.destination}`,
+                    activities: day.activities || [],
                     meals: {
-                        breakfast: day.breakfast,
-                        lunch: day.lunch,
-                        dinner: day.dinner,
+                        breakfast: day.breakfast || day.meals?.breakfast,
+                        lunch: day.lunch || day.meals?.lunch,
+                        dinner: day.dinner || day.meals?.dinner,
                     },
                     accommodation: day.accommodation,
-                    estimatedCost: day.estimatedCost,
+                    estimatedCost: day.estimatedCost || day.estimated_cost || 0,
                     mapLink: `https://www.google.com/maps/search/${encodeURIComponent(request.destination)}`,
                     location: this.getLocationForDay(request.destination, day.day),
                 })),
-                totalEstimatedCost: aiData.totalEstimatedCost,
+                totalEstimatedCost: aiData.totalEstimatedCost || aiData.total_estimated_cost || 0,
             };
 
             return itinerary;
-        } catch (error) {
+        } catch (error: any) {
             console.error("Gemini API Error:", error);
+
+            // If we get a 404 with gemini-1.5-flash, try gemini-pro
+            if (error.message?.includes('404') && model.model?.includes('1.5')) {
+                console.log("Retrying with gemini-pro...");
+                const proModel = genAI.getGenerativeModel({
+                    model: "gemini-pro",
+                    generationConfig: {
+                        temperature: 0.7,
+                    }
+                });
+
+                const proPrompt = this.buildPrompt(request, false);
+                const result = await proModel.generateContent(proPrompt);
+                const response = await result.response;
+                const text = response.text();
+
+                console.log("Gemini Pro Response:", text);
+
+                // Try to extract JSON
+                const jsonMatch = text.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    const aiData = JSON.parse(jsonMatch[0]);
+                    return {
+                        tripRequest: request,
+                        days: aiData.days.map((day: any) => ({
+                            day: day.day,
+                            title: day.title || `Day ${day.day}: Exploring ${request.destination}`,
+                            activities: day.activities || [],
+                            meals: {
+                                breakfast: day.breakfast || day.meals?.breakfast,
+                                lunch: day.lunch || day.meals?.lunch,
+                                dinner: day.dinner || day.meals?.dinner,
+                            },
+                            accommodation: day.accommodation,
+                            estimatedCost: day.estimatedCost || day.estimated_cost || 0,
+                            mapLink: `https://www.google.com/maps/search/${encodeURIComponent(request.destination)}`,
+                            location: this.getLocationForDay(request.destination, day.day),
+                        })),
+                        totalEstimatedCost: aiData.totalEstimatedCost || aiData.total_estimated_cost || 0,
+                    };
+                }
+            }
+
             throw new Error(`Failed to generate itinerary: ${error}`);
         }
     },
 
-    buildPrompt(request: TripRequest): string {
+    buildPrompt(request: TripRequest, jsonMode: boolean = true): string {
         const startDate = new Date(request.startDate);
         const endDate = new Date(request.endDate);
         const dayCount = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+
+        const jsonInstruction = jsonMode
+            ? `Return ONLY a valid JSON object with no additional text or markdown.`
+            : `Return your response as a JSON object wrapped in \`\`\`json code blocks.`;
 
         return `You are an expert travel planner for Indian travelers. Generate a detailed ${dayCount}-day itinerary for ${request.destination}.
 
@@ -132,23 +184,39 @@ export const aiService = {
 - Number of travelers: ${request.travelers}
 - Dietary preference: ${request.dietary}
 - Total budget: ₹${request.budget}
-- Additional request: ${request.freeText}
+- Additional request: ${request.freeText || "None"}
 
 **Requirements:**
-1. Create exactly ${dayCount} days of activities
-2. Suggest specific attractions, restaurants, and hotels in ${request.destination}
+1. Create exactly ${dayCount} days of activities with SPECIFIC places to visit in ${request.destination}
+2. Suggest REAL restaurants and hotels by name in ${request.destination}
 3. All meal recommendations MUST respect ${request.dietary} dietary preference
 4. Distribute the budget across ${dayCount} days (approximately ₹${Math.floor(request.budget / dayCount)} per day)
 5. Ensure total cost is within ₹${request.budget}
 6. Include morning, afternoon, and evening activities for each day
-7. Suggest accommodation for Day 1 only
+7. Use REAL tourist attractions, not generic placeholders
 
-**Output Format:**
-Return a JSON object with:
-- days: array of day objects (each with day number, title, activities array, breakfast, lunch, dinner, accommodation, estimatedCost)
-- totalEstimatedCost: sum of all daily costs
+${jsonInstruction}
 
-Make it realistic, specific to ${request.destination}, and culturally appropriate for Indian travelers.`;
+Expected JSON format:
+{
+  "days": [
+    {
+      "day": 1,
+      "title": "Day 1: Arrival and Beach Exploration",
+      "activities": [
+        "Morning: Arrival and check-in at hotel",
+        "Afternoon: Visit Baga Beach and enjoy water sports",
+        "Evening: Sunset at Anjuna Beach followed by dinner at Curlies"
+      ],
+      "breakfast": "South Indian breakfast at hotel",
+      "lunch": "Seafood at Martin's Corner, Betalbatim",
+      "dinner": "Goan thali at Ritz Classic",
+      "accommodation": "Taj Holiday Village, Candolim",
+      "estimatedCost": 8000
+    }
+  ],
+  "totalEstimatedCost": 48000
+}`;
     },
 
     getLocationForDay(destination: string, dayNumber: number): { lat: number; lng: number } {
