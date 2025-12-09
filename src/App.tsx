@@ -116,6 +116,56 @@ function App() {
     }
   };
 
+  const handleSaveItinerary = async (itinerary: any) => {
+    try {
+      const id = await itineraryService.saveItinerary(itinerary);
+      alert(`✅ Trip saved successfully!\n\nTrip ID: ${id}\n\nYou can use this ID to reload your trip later.`);
+    } catch (error) {
+      console.error('Error saving itinerary:', error);
+      alert('❌ Failed to save trip. Please check your Firebase configuration.');
+    }
+  };
+
+  const handleExportPDF = async (itinerary: any) => {
+    try {
+      // Create a temporary element for PDF generation
+      const tempDiv = document.createElement('div');
+      tempDiv.id = 'pdf-export-content';
+      tempDiv.style.padding = '20px';
+      tempDiv.innerHTML = `
+        <h1>${itinerary.tripRequest.destination} Itinerary</h1>
+        <p><strong>Dates:</strong> ${itinerary.tripRequest.startDate} to ${itinerary.tripRequest.endDate}</p>
+        <p><strong>Travelers:</strong> ${itinerary.tripRequest.travelers}</p>
+        <p><strong>Dietary:</strong> ${itinerary.tripRequest.dietary}</p>
+        <p><strong>Budget:</strong> ₹${itinerary.tripRequest.budget.toLocaleString('en-IN')}</p>
+        <hr/>
+        ${itinerary.days.map((day: any) => `
+          <h2>${day.title}</h2>
+          <h3>Activities:</h3>
+          <ul>${day.activities.map((a: string) => `<li>${a}</li>`).join('')}</ul>
+          <h3>Meals:</h3>
+          <ul>
+            ${day.meals.breakfast ? `<li>Breakfast: ${day.meals.breakfast}</li>` : ''}
+            ${day.meals.lunch ? `<li>Lunch: ${day.meals.lunch}</li>` : ''}
+            ${day.meals.dinner ? `<li>Dinner: ${day.meals.dinner}</li>` : ''}
+          </ul>
+          <p><strong>Estimated Cost:</strong> ₹${day.estimatedCost.toLocaleString('en-IN')}</p>
+          <hr/>
+        `).join('')}
+        <h2>Total Estimated Cost: ₹${itinerary.totalEstimatedCost.toLocaleString('en-IN')}</h2>
+      `;
+      document.body.appendChild(tempDiv);
+
+      await pdfService.downloadItineraryPDF(itinerary, 'pdf-export-content');
+
+      document.body.removeChild(tempDiv);
+      alert('✅ PDF downloaded successfully!');
+    } catch (error) {
+      console.error('Error exporting PDF:', error);
+      alert('❌ Failed to export PDF. Please try again.');
+    }
+  };
+
   return (
     <div className="app">
       <div className="app-layout">
@@ -123,6 +173,8 @@ function App() {
           <ChatPanel
             messages={messages}
             onSendMessage={handleSendMessage}
+            onSaveItinerary={handleSaveItinerary}
+            onExportPDF={handleExportPDF}
             isLoading={isLoading}
           />
         </div>

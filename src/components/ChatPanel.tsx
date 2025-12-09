@@ -5,10 +5,12 @@ import './ChatPanel.css';
 interface ChatPanelProps {
     messages: ChatMessage[];
     onSendMessage: (message: string) => void;
+    onSaveItinerary?: (itinerary: any) => void;
+    onExportPDF?: (itinerary: any) => void;
     isLoading: boolean;
 }
 
-export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, isLoading }) => {
+export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onSaveItinerary, onExportPDF, isLoading }) => {
     const [input, setInput] = useState('');
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -76,6 +78,31 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, i
                 <div className="total-section">
                     <strong>Total Estimated Cost:</strong> ₹{itinerary.totalEstimatedCost.toLocaleString('en-IN')}
                 </div>
+
+                {(onSaveItinerary || onExportPDF) && (
+                    <div className="itinerary-actions">
+                        {onSaveItinerary && (
+                            <button onClick={() => onSaveItinerary(itinerary)} className="action-btn save-btn">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z" />
+                                    <polyline points="17 21 17 13 7 13 7 21" />
+                                    <polyline points="7 3 7 8 15 8" />
+                                </svg>
+                                Save Trip
+                            </button>
+                        )}
+                        {onExportPDF && (
+                            <button onClick={() => onExportPDF(itinerary)} className="action-btn export-btn">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                                    <polyline points="7 10 12 15 17 10" />
+                                    <line x1="12" y1="15" x2="12" y2="3" />
+                                </svg>
+                                Export PDF
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
         );
     };
