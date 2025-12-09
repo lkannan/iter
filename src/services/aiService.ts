@@ -1,3 +1,4 @@
+import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import type { TripRequest, Itinerary, DayItinerary, MapLocation } from '../types';
 
 // Mock geocoding data for Indian cities
@@ -25,7 +26,7 @@ const CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
 };
 
 /**
- * Generate itinerary using Gemini API
+ * AI Service using Google Generative AI SDK with JSON mode
  */
 export const aiService = {
     async generateItinerary(request: TripRequest): Promise<Itinerary> {
@@ -43,67 +44,122 @@ export const aiService = {
     },
 
     async callGeminiAPI(request: TripRequest, apiKey: string): Promise<Itinerary> {
+        const genAI = new GoogleGenerativeAI(apiKey);
+
+        // Define the JSON schema for structured output
+        const model = genAI.getGenerativeModel({
+            model: "gemini-1.5-flash",
+            generationConfig: {
+                temperature: 0.7,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: SchemaType.OBJECT,
+                    properties: {
+                        days: {
+                            type: SchemaType.ARRAY,
+                            items: {
+                                type: SchemaType.OBJECT,
+                                properties: {
+                                    day: { type: SchemaType.NUMBER },
+                                    title: { type: SchemaType.STRING },
+                                    activities: {
+                                        type: SchemaType.ARRAY,
+                                        items: { type: SchemaType.STRING }
+                                    },
+                                    breakfast: { type: SchemaType.STRING },
+                                    lunch: { type: SchemaType.STRING },
+                                    dinner: { type: SchemaType.STRING },
+                                    accommodation: { type: SchemaType.STRING },
+                                    estimatedCost: { type: SchemaType.NUMBER }
+                                },
+                                required: ["day", "title", "activities", "estimatedCost"]
+                            }
+                        },
+                        totalEstimatedCost: { type: SchemaType.NUMBER }
+                    },
+                    required: ["days", "totalEstimatedCost"]
+                }
+            }
+        });
+
         const prompt = this.buildPrompt(request);
 
-        const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [{
-                            text: prompt
-                        }]
-                    }],
-                    generationConfig: {
-                        temperature: 0.7,
-                        maxOutputTokens: 2048,
-                    }
-                }),
-            }
-        );
+        try {
+            const result = await model.generateContent(prompt);
+            const response = await result.response;
+            const text = response.text();
 
-        if (!response.ok) {
-            throw new Error('Gemini API request failed');
+            // Parse the JSON response
+            const aiData = JSON.parse(text);
+
+            // Transform AI response to our Itinerary format
+            const itinerary: Itinerary = {
+                tripRequest: request,
+                days: aiData.days.map((day: any) => ({
+                    day: day.day,
+                    title: day.title,
+                    activities: day.activities,
+                    meals: {
+                        breakfast: day.breakfast,
+                        lunch: day.lunch,
+                        dinner: day.dinner,
+                    },
+                    accommodation: day.accommodation,
+                    estimatedCost: day.estimatedCost,
+                    mapLink: `https://www.google.com/maps/search/${encodeURIComponent(request.destination)}`,
+                    location: this.getLocationForDay(request.destination, day.day),
+                })),
+                totalEstimatedCost: aiData.totalEstimatedCost,
+            };
+
+            return itinerary;
+        } catch (error) {
+            console.error("Gemini API Error:", error);
+            throw new Error(`Failed to generate itinerary: ${error}`);
         }
-
-        const data = await response.json();
-        const generatedText = data.candidates[0]?.content?.parts[0]?.text;
-
-        if (!generatedText) {
-            throw new Error('No response from Gemini');
-        }
-
-        return this.parseGeminiResponse(generatedText, request);
     },
 
     buildPrompt(request: TripRequest): string {
-        return `You are a travel planner for Indian travelers. Generate a detailed day-by-day itinerary based on the following:
+        const startDate = new Date(request.startDate);
+        const endDate = new Date(request.endDate);
+        const dayCount = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
-Destination: ${request.destination}
-Duration: ${request.startDate} to ${request.endDate}
-Number of travelers: ${request.travelers}
-Dietary preference: ${request.dietary}
-Total budget: ₹${request.budget}
-Additional request: ${request.freeText}
+        return `You are an expert travel planner for Indian travelers. Generate a detailed ${dayCount}-day itinerary for ${request.destination}.
 
-Please provide:
-1. Day-by-day activities with specific locations
-2. Meal recommendations (respecting ${request.dietary} dietary preference)
-3. Accommodation suggestions
-4. Estimated costs for each day
-5. Keep the total within ₹${request.budget}
+**Trip Details:**
+- Destination: ${request.destination}
+- Duration: ${request.startDate} to ${request.endDate} (${dayCount} days)
+- Number of travelers: ${request.travelers}
+- Dietary preference: ${request.dietary}
+- Total budget: ₹${request.budget}
+- Additional request: ${request.freeText}
 
-Format the response as a structured itinerary with clear day divisions.`;
+**Requirements:**
+1. Create exactly ${dayCount} days of activities
+2. Suggest specific attractions, restaurants, and hotels in ${request.destination}
+3. All meal recommendations MUST respect ${request.dietary} dietary preference
+4. Distribute the budget across ${dayCount} days (approximately ₹${Math.floor(request.budget / dayCount)} per day)
+5. Ensure total cost is within ₹${request.budget}
+6. Include morning, afternoon, and evening activities for each day
+7. Suggest accommodation for Day 1 only
+
+**Output Format:**
+Return a JSON object with:
+- days: array of day objects (each with day number, title, activities array, breakfast, lunch, dinner, accommodation, estimatedCost)
+- totalEstimatedCost: sum of all daily costs
+
+Make it realistic, specific to ${request.destination}, and culturally appropriate for Indian travelers.`;
     },
 
-    parseGeminiResponse(text: string, request: TripRequest): Itinerary {
-        // For now, use mock data
-        // In production, parse the AI response properly
-        return this.generateMockItinerary(request);
+    getLocationForDay(destination: string, dayNumber: number): { lat: number; lng: number } {
+        const destKey = destination.toLowerCase();
+        const baseLocation = CITY_COORDINATES[destKey] || { lat: 20.5937, lng: 78.9629 };
+
+        // Add small random offset for each day to spread markers
+        return {
+            lat: baseLocation.lat + (Math.random() - 0.5) * 0.1,
+            lng: baseLocation.lng + (Math.random() - 0.5) * 0.1,
+        };
     },
 
     generateMockItinerary(request: TripRequest): Itinerary {
@@ -112,10 +168,6 @@ Format the response as a structured itinerary with clear day divisions.`;
         const dayCount = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
         const budgetPerDay = Math.floor(request.budget / dayCount);
-
-        // Get coordinates for the destination
-        const destKey = request.destination.toLowerCase();
-        const baseLocation = CITY_COORDINATES[destKey] || { lat: 20.5937, lng: 78.9629 };
 
         const days: DayItinerary[] = Array.from({ length: dayCount }, (_, i) => ({
             day: i + 1,
@@ -133,10 +185,7 @@ Format the response as a structured itinerary with clear day divisions.`;
             accommodation: i === 0 ? `Budget hotel in ${request.destination}` : undefined,
             estimatedCost: budgetPerDay,
             mapLink: `https://www.google.com/maps/search/${encodeURIComponent(request.destination)}`,
-            location: {
-                lat: baseLocation.lat + (Math.random() - 0.5) * 0.1,
-                lng: baseLocation.lng + (Math.random() - 0.5) * 0.1,
-            },
+            location: this.getLocationForDay(request.destination, i + 1),
         }));
 
         return {

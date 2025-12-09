@@ -10,10 +10,12 @@ export const itineraryService = {
      */
     async saveItinerary(itinerary: Itinerary): Promise<string> {
         try {
+            // Remove any Date objects and undefined values that Firebase doesn't support
+            const cleanItinerary = JSON.parse(JSON.stringify(itinerary));
+
             const docRef = await addDoc(collection(db, COLLECTION_NAME), {
-                ...itinerary,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
+                ...cleanItinerary,
+                savedAt: serverTimestamp(),
             });
             return docRef.id;
         } catch (error) {
