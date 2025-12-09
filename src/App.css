@@ -6,44 +6,46 @@
 
 .app {
   min-height: 100vh;
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-.app-container {
+.app-layout {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2rem;
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 2rem;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
-.panel-wrapper {
-  background: white;
-  border-radius: 16px;
-  padding: 2rem;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+.chat-section {
+  border-right: 1px solid #e2e8f0;
+  overflow: hidden;
+}
+
+.map-section {
   overflow: hidden;
 }
 
 @media (max-width: 1024px) {
-  .app-container {
+  .app-layout {
     grid-template-columns: 1fr;
-    gap: 1.5rem;
+    grid-template-rows: 60vh 40vh;
+  }
+
+  .chat-section {
+    border-right: none;
+    border-bottom: 1px solid #e2e8f0;
   }
 }
 
 @media (max-width: 768px) {
-  .app-container {
-    padding: 1rem;
+  .app-layout {
+    grid-template-rows: 1fr;
   }
 
-  .panel-wrapper {
-    padding: 1.5rem;
+  .map-section {
+    display: none;
   }
 }
