@@ -127,3 +127,95 @@
         flex-wrap: wrap;
     }
 }
+.map-controls {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    background: white;
+    padding: 8px;
+    border-radius: 24px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+}
+
+.day-filter-btn {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 16px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.day-filter-btn:hover {
+    background: #e2e8f0;
+}
+
+.day-filter-btn.active {
+    background: #667eea;
+    color: white;
+}
+
+.place-info-card {
+    padding: 4px;
+    min-width: 200px;
+}
+
+.place-info-card h4 {
+    margin: 0 0 8px 0;
+    font-size: 1rem;
+    color: #1e293b;
+}
+
+.day-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    background: #667eea;
+    color: white;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    margin-bottom: 8px;
+}
+
+.place-details {
+    margin: 8px 0;
+    font-size: 0.85rem;
+    color: #64748b;
+}
+
+.place-details p {
+    margin: 4px 0;
+}
+
+.rating {
+    color: #f59e0b;
+    font-weight: 500;
+}
+
+.price-level {
+    color: #10b981;
+}
+
+.address {
+    color: #64748b;
+    font-size: 0.8rem;
+}
+
+.view-on-maps {
+    display: inline-block;
+    margin-top: 8px;
+    color: #667eea;
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.view-on-maps:hover {
+    text-decoration: underline;
+}

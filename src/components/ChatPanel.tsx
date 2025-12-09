@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import type { ChatMessage } from '../types';
+import type { ChatMessage, TripDetailsCard as TripDetails } from '../types';
+import { TripDetailsCard } from './TripDetailsCard';
 import './ChatPanel.css';
 
 interface ChatPanelProps {
@@ -8,9 +9,10 @@ interface ChatPanelProps {
     onSaveItinerary?: (itinerary: any) => void;
     onExportPDF?: (itinerary: any) => void;
     isLoading: boolean;
+    onCardSubmit?: (details: TripDetails) => void;
 }
 
-export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onSaveItinerary, onExportPDF, isLoading }) => {
+export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onSaveItinerary, onExportPDF, isLoading, onCardSubmit }) => {
     const [input, setInput] = useState('');
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -28,6 +30,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, o
             onSendMessage(input.trim());
             setInput('');
         }
+    };
+
+    const formatTextWithMarkdown = (text: string) => {
+        // Simple markdown formatting
+        const lines = text.split('\n');
+        return lines.map((line, i) => {
+            // Bold text (**text**)
+            line = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            // Bullets (- item or • item)
+            if (line.trim().startsWith('- ') || line.trim().startsWith('• ')) {
+                return <li key={i} dangerouslySetInnerHTML={{ __html: line.replace(/^[•\-]\s*/, '') }} />;
+            }
+            // Numbered lists
+            if (/^\d+\.\s/.test(line.trim())) {
+                return <li key={i} dangerouslySetInnerHTML={{ __html: line.replace(/^\d+\.\s*/, '') }} />;
+            }
+            return line.trim() ? <p key={i} dangerouslySetInnerHTML={{ __html: line }} /> : null;
+        });
     };
 
     const formatItinerary = (message: ChatMessage) => {
@@ -70,6 +90,22 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, o
                             )}
                             <div className="day-cost">
                                 <strong>Estimated cost:</strong> ₹{day.estimatedCost.toLocaleString('en-IN')}
+                                {day.costBreakdown && (
+                                    <div className="cost-breakdown">
+                                        {day.costBreakdown.accommodation && day.costBreakdown.accommodation > 0 && (
+                                            <span className="cost-item">🏨 ₹{day.costBreakdown.accommodation.toLocaleString('en-IN')}</span>
+                                        )}
+                                        {day.costBreakdown.meals && day.costBreakdown.meals > 0 && (
+                                            <span className="cost-item">🍽️ ₹{day.costBreakdown.meals.toLocaleString('en-IN')}</span>
+                                        )}
+                                        {day.costBreakdown.activities && day.costBreakdown.activities > 0 && (
+                                            <span className="cost-item">🎭 ₹{day.costBreakdown.activities.toLocaleString('en-IN')}</span>
+                                        )}
+                                        {day.costBreakdown.transport && day.costBreakdown.transport > 0 && (
+                                            <span className="cost-item">🚗 ₹{day.costBreakdown.transport.toLocaleString('en-IN')}</span>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -142,7 +178,15 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, o
                             {message.role === 'assistant' && message.itinerary ? (
                                 formatItinerary(message)
                             ) : (
-                                <p>{message.content}</p>
+                                <div className="text-content">
+                                    {formatTextWithMarkdown(message.content)}
+                                </div>
+                            )}
+                            {message.tripDetailsCard && onCardSubmit && (
+                                <TripDetailsCard
+                                    details={message.tripDetailsCard}
+                                    onSubmit={onCardSubmit}
+                                />
                             )}
                             <span className="message-time">
                                 {message.timestamp.toLocaleTimeString('en-IN', {

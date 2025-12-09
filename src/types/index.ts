@@ -10,10 +10,18 @@ export interface TripRequest {
     budget: number;
 }
 
+export interface ActivityDetail {
+    text: string;
+    placeName?: string;
+    priceLevel?: number;
+    estimatedCost?: number;
+}
+
 export interface DayItinerary {
     day: number;
     title: string;
     activities: string[];
+    activityDetails?: ActivityDetail[]; // Enhanced activities with cost info
     meals: {
         breakfast?: string;
         lunch?: string;
@@ -21,6 +29,12 @@ export interface DayItinerary {
     };
     accommodation?: string;
     estimatedCost: number;
+    costBreakdown?: {
+        accommodation?: number;
+        meals?: number;
+        activities?: number;
+        transport?: number;
+    };
     mapLink: string;
     location?: {
         lat: number;
@@ -40,6 +54,21 @@ export interface Itinerary {
 // New types for chat interface
 export type MessageRole = 'user' | 'assistant' | 'system';
 
+export interface QuickReply {
+    id: string;
+    label: string;
+    value: string;
+}
+
+export interface TripDetailsCard {
+    destination?: string;
+    when?: string;
+    budget?: string;
+    dietary?: string;
+    interests?: string;
+    travelers?: number;
+}
+
 export interface ChatMessage {
     id: string;
     role: MessageRole;
@@ -52,6 +81,18 @@ export interface ChatMessage {
         lng: number;
         day?: number;
     }>;
+    quickReplies?: QuickReply[];
+    tripDetailsCard?: TripDetailsCard;
+}
+
+export interface PlaceData {
+    placeId?: string;
+    rating?: number;
+    userRatingsTotal?: number;
+    priceLevel?: number;
+    photoUrl?: string;
+    address?: string;
+    website?: string;
 }
 
 export interface MapLocation {
@@ -61,4 +102,5 @@ export interface MapLocation {
     lng: number;
     day?: number;
     type: 'destination' | 'activity' | 'accommodation' | 'restaurant';
+    placeData?: PlaceData;
 }

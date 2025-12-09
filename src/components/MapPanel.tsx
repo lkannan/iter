@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { APIProvider, Map, AdvancedMarker, Pin } from '@vis.gl/react-google-maps';
+import { APIProvider, Map, AdvancedMarker, Pin, InfoWindow } from '@vis.gl/react-google-maps';
 import type { MapLocation } from '../types';
 import './MapPanel.css';
 
@@ -13,6 +13,8 @@ const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 }; // Center of India
 export const MapPanel: React.FC<MapPanelProps> = ({ locations, center }) => {
     const [mapCenter, setMapCenter] = useState(center || DEFAULT_CENTER);
     const [zoom, setZoom] = useState(5);
+    const [selectedLocation, setSelectedLocation] = useState<MapLocation | null>(null);
+    const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
     useEffect(() => {
         if (locations.length > 0) {
@@ -20,7 +22,26 @@ export const MapPanel: React.FC<MapPanelProps> = ({ locations, center }) => {
             const avgLat = locations.reduce((sum, loc) => sum + loc.lat, 0) / locations.length;
             const avgLng = locations.reduce((sum, loc) => sum + loc.lng, 0) / locations.length;
             setMapCenter({ lat: avgLat, lng: avgLng });
-            setZoom(locations.length === 1 ? 12 : 10);
+
+            // Calculate proper zoom level based on distance between points
+            if (locations.length === 1) {
+                setZoom(14); // Close zoom for single location
+            } else {
+                // Calculate bounding box
+                const lats = locations.map(loc => loc.lat);
+                const lngs = locations.map(loc => loc.lng);
+                const latRange = Math.max(...lats) - Math.min(...lats);
+                const lngRange = Math.max(...lngs) - Math.min(...lngs);
+                const maxRange = Math.max(latRange, lngRange);
+
+                // Calculate zoom level based on range
+                // Smaller range = higher zoom (more zoomed in)
+                if (maxRange < 0.01) setZoom(15);      // Very close points
+                else if (maxRange < 0.05) setZoom(13); // Close points
+                else if (maxRange < 0.1) setZoom(12);  // Medium distance
+                else if (maxRange < 0.3) setZoom(11);  // Wider area
+                else setZoom(10);                       // Large area
+            }
         }
     }, [locations]);
 
@@ -72,8 +93,36 @@ export const MapPanel: React.FC<MapPanelProps> = ({ locations, center }) => {
         }
     };
 
+    // Filter locations by selected day
+    const filteredLocations = selectedDay
+        ? locations.filter(loc => loc.day === selectedDay)
+        : locations;
+
+    // Get unique days for filtering
+    const uniqueDays = Array.from(new Set(locations.map(loc => loc.day).filter(Boolean))).sort();
+
     return (
         <div className="map-panel">
+            {locations.length > 0 && uniqueDays.length > 0 && (
+                <div className="map-controls">
+                    <button
+                        className={`day-filter-btn ${selectedDay === null ? 'active' : ''}`}
+                        onClick={() => setSelectedDay(null)}
+                    >
+                        All Days
+                    </button>
+                    {uniqueDays.map(day => (
+                        <button
+                            key={day}
+                            className={`day-filter-btn ${selectedDay === day ? 'active' : ''}`}
+                            onClick={() => setSelectedDay(day || null)}
+                        >
+                            Day {day}
+                        </button>
+                    ))}
+                </div>
+            )}
+
             <APIProvider apiKey={apiKey}>
                 <Map
                     mapId="itinerateai-map"
@@ -83,10 +132,11 @@ export const MapPanel: React.FC<MapPanelProps> = ({ locations, center }) => {
                     disableDefaultUI={false}
                     style={{ width: '100%', height: '100%' }}
                 >
-                    {locations.map((location) => (
+                    {filteredLocations.map((location) => (
                         <AdvancedMarker
                             key={location.id}
                             position={{ lat: location.lat, lng: location.lng }}
+                            onClick={() => setSelectedLocation(location)}
                         >
                             <Pin
                                 background={getMarkerColor(location.type)}
@@ -95,6 +145,46 @@ export const MapPanel: React.FC<MapPanelProps> = ({ locations, center }) => {
                             />
                         </AdvancedMarker>
                     ))}
+
+                    {selectedLocation && (
+                        <InfoWindow
+                            position={{ lat: selectedLocation.lat, lng: selectedLocation.lng }}
+                            onCloseClick={() => setSelectedLocation(null)}
+                        >
+                            <div className="place-info-card">
+                                <h4>{selectedLocation.name}</h4>
+                                {selectedLocation.day && <p className="day-badge">Day {selectedLocation.day}</p>}
+                                {selectedLocation.placeData && (
+                                    <div className="place-details">
+                                        {selectedLocation.placeData.rating && (
+                                            <p className="rating">
+                                                ⭐ {selectedLocation.placeData.rating}
+                                                {selectedLocation.placeData.userRatingsTotal &&
+                                                    ` (${selectedLocation.placeData.userRatingsTotal.toLocaleString()} reviews)`
+                                                }
+                                            </p>
+                                        )}
+                                        {selectedLocation.placeData.priceLevel !== undefined && (
+                                            <p className="price-level">
+                                                {'💰'.repeat(selectedLocation.placeData.priceLevel + 1)}
+                                            </p>
+                                        )}
+                                        {selectedLocation.placeData.address && (
+                                            <p className="address">📍 {selectedLocation.placeData.address}</p>
+                                        )}
+                                    </div>
+                                )}
+                                <a
+                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedLocation.name)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="view-on-maps"
+                                >
+                                    View on Google Maps →
+                                </a>
+                            </div>
+                        </InfoWindow>
+                    )}
                 </Map>
             </APIProvider>
 

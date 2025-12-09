@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ChatPanel } from './components/ChatPanel';
 import { MapPanel } from './components/MapPanel';
-import type { ChatMessage, TripRequest, MapLocation } from './types';
+import type { ChatMessage, MapLocation, TripDetailsCard } from './types';
 import { aiService } from './services/aiService';
 import { itineraryService } from './services/itineraryService';
 import { pdfService } from './services/pdfService';
+import { loadGoogleMapsSDK } from './utils/loadGoogleMaps';
 import './App.css';
 
 function App() {
@@ -12,39 +13,12 @@ function App() {
   const [locations, setLocations] = useState<MapLocation[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const parseUserMessage = (message: string): Partial<TripRequest> => {
-    // Simple parsing logic - can be enhanced with NLP
-    const request: Partial<TripRequest> = {
-      freeText: message,
-      dietary: 'vegetarian', // default
-      travelers: 1,
-    };
-
-    // Extract destination (simple pattern matching)
-    const destMatch = message.match(/(?:to|in|visit)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i);
-    if (destMatch) {
-      request.destination = destMatch[1];
-    }
-
-    // Extract budget
-    const budgetMatch = message.match(/₹\s*([0-9,]+)|([0-9,]+)\s*(?:rupees|inr)/i);
-    if (budgetMatch) {
-      request.budget = parseInt((budgetMatch[1] || budgetMatch[2]).replace(/,/g, ''));
-    }
-
-    // Extract number of days
-    const daysMatch = message.match(/(\d+)\s*(?:day|days)/i);
-    if (daysMatch) {
-      const days = parseInt(daysMatch[1]);
-      const today = new Date();
-      request.startDate = today.toISOString().split('T')[0];
-      const endDate = new Date(today);
-      endDate.setDate(endDate.getDate() + days - 1);
-      request.endDate = endDate.toISOString().split('T')[0];
-    }
-
-    return request;
-  };
+  // Load Google Maps SDK on component mount
+  useEffect(() => {
+    loadGoogleMapsSDK().catch(err => {
+      console.error('Failed to load Google Maps SDK:', err);
+    });
+  }, []);
 
   const handleSendMessage = async (messageText: string) => {
     // Add user message
@@ -59,54 +33,35 @@ function App() {
     setIsLoading(true);
 
     try {
-      // Parse the message to extract trip details
-      const parsedRequest = parseUserMessage(messageText);
+      // Pass the entire conversation history to Gemini for natural conversation
+      const conversationHistory = [...messages, userMessage];
+      const response = await aiService.chatWithAI(conversationHistory);
 
-      // If we have enough info, generate itinerary
-      if (parsedRequest.destination && parsedRequest.budget) {
-        const fullRequest: TripRequest = {
-          freeText: messageText,
-          destination: parsedRequest.destination,
-          startDate: parsedRequest.startDate || new Date().toISOString().split('T')[0],
-          endDate: parsedRequest.endDate || new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          travelers: parsedRequest.travelers || 1,
-          dietary: parsedRequest.dietary || 'vegetarian',
-          budget: parsedRequest.budget,
-        };
+      // Create assistant message
+      const assistantMessage: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: response.text,
+        timestamp: new Date(),
+        itinerary: response.itinerary,
+        locations: response.itinerary ? aiService.extractLocations(response.itinerary) : undefined,
+        tripDetailsCard: response.tripDetailsCard,
+      };
 
-        const itinerary = await aiService.generateItinerary(fullRequest);
-        const extractedLocations = aiService.extractLocations(itinerary);
+      setMessages((prev) => [...prev, assistantMessage]);
 
-        // Add assistant message with itinerary
-        const assistantMessage: ChatMessage = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: `I've created a ${itinerary.days.length}-day itinerary for ${itinerary.tripRequest.destination}! Here's what I recommend:`,
-          timestamp: new Date(),
-          itinerary,
-          locations: extractedLocations,
-        };
-
-        setMessages((prev) => [...prev, assistantMessage]);
+      // Update map locations if itinerary was generated
+      if (response.itinerary) {
+        const extractedLocations = aiService.extractLocations(response.itinerary);
         setLocations(extractedLocations);
-      } else {
-        // Ask for more information
-        const assistantMessage: ChatMessage = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: `I'd love to help you plan your trip! Could you provide a bit more detail? For example:\n\n• Where would you like to go?\n• What's your budget?\n• How many days?\n• Any dietary preferences?\n\nExample: "Plan a 5-day trip to Goa for ₹50,000. We are vegetarian."`,
-          timestamp: new Date(),
-        };
-
-        setMessages((prev) => [...prev, assistantMessage]);
       }
     } catch (error) {
-      console.error('Error generating itinerary:', error);
+      console.error('Error in conversation:', error);
 
       const errorMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: 'Sorry, I encountered an error while creating your itinerary. Please try again.',
+        content: 'Sorry, I encountered an error. Please try again.',
         timestamp: new Date(),
       };
 
@@ -114,6 +69,12 @@ function App() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleCardSubmit = async (details: TripDetailsCard) => {
+    // Format the details into a natural message
+    const message = `Create an itinerary for ${details.destination}. Duration: ${details.when}. Budget: ${details.budget}. Travelers: ${details.travelers}. Dietary preference: ${details.dietary}. Interests: ${details.interests}.`;
+    await handleSendMessage(message);
   };
 
   const handleSaveItinerary = async (itinerary: any) => {
@@ -175,6 +136,7 @@ function App() {
             onSendMessage={handleSendMessage}
             onSaveItinerary={handleSaveItinerary}
             onExportPDF={handleExportPDF}
+            onCardSubmit={handleCardSubmit}
             isLoading={isLoading}
           />
         </div>
