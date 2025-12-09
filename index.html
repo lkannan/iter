@@ -1,58 +1,19 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+
 <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ItinerateAI – AI Travel Itinerary Generator</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css" />
-    <!-- Firebase SDKs -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-    <!-- html2pdf for PDF export -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-..." crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description"
+    content="AI-powered travel itinerary generator for Indian travelers. Plan your perfect trip with budget-aware, dietary-conscious recommendations." />
+  <meta name="keywords" content="travel planner, India travel, AI itinerary, vegetarian travel, budget travel" />
+  <title>ItinerateAI - AI Travel Planner for India</title>
 </head>
+
 <body>
-    <div class="container">
-        <div class="panel input-panel">
-            <h1>ItinerateAI</h1>
-            <p class="subtitle">AI‑powered travel itinerary for Indian explorers</p>
-            <form id="itinerary-form">
-                <label for="request">Trip request (free text)</label>
-                <textarea id="request" placeholder="Plan a 5‑day family trip to Goa for ₹50,000. We are vegetarian and prefer relaxed pace."></textarea>
-                <label for="destination">Destination</label>
-                <input type="text" id="destination" required />
-                <label for="start-date">Start date</label>
-                <input type="date" id="start-date" required />
-                <label for="end-date">End date</label>
-                <input type="date" id="end-date" required />
-                <label for="travelers">Number of travelers</label>
-                <input type="number" id="travelers" min="1" value="1" required />
-                <label for="dietary">Dietary preference</label>
-                <select id="dietary" required>
-                    <option value="none">None</option>
-                    <option value="vegetarian" selected>Vegetarian</option>
-                    <option value="jain">Jain</option>
-                    <option value="vegan">Vegan</option>
-                    <option value="halal">Halal</option>
-                </select>
-                <label for="budget">Total budget (INR)</label>
-                <input type="number" id="budget" min="0" required />
-                <button type="submit" class="primary-btn">Generate Itinerary</button>
-            </form>
-        </div>
-        <div class="panel output-panel" id="output-panel">
-            <h2>Itinerary</h2>
-            <div id="itinerary-output" class="empty-state">Your itinerary will appear here.</div>
-            <div class="action-buttons" style="display:none;">
-                <button id="save-btn" class="secondary-btn">Save Trip</button>
-                <button id="download-pdf-btn" class="secondary-btn">Download PDF</button>
-            </div>
-        </div>
-    </div>
-    <script src="script.js"></script>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
+
 </html>

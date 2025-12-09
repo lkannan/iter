@@ -1,47 +1,119 @@
 # ItinerateAI
 
-## Overview
-ItinerateAI is a lightweight web‑only MVP that generates AI‑powered travel itineraries for Indian travelers. It focuses on a single‑page UI, vegetarian‑friendly suggestions, budget awareness, and easy export/save functionality.
+A modern, production-ready AI travel itinerary generator built for Indian travelers.
 
-## Features (MVP)
-- Simple input form with free‑text request and structured fields.
-- Mock AI itinerary generator (replace with Gemini API later).
-- Day‑by‑day itinerary cards with Google Maps links.
-- Save trips to a lightweight Firebase Firestore backend (no auth required for hackathon).
-- Export itinerary as PDF using `html2pdf`.
-- Premium UI with glassmorphism, gradient background, and subtle animations.
+## 🚀 Tech Stack
 
-## Project Structure
+- **Frontend**: React 18 + TypeScript + Vite
+- **Styling**: Modern CSS with custom components
+- **Backend**: Firebase Firestore
+- **AI**: Google Gemini API
+- **PDF Export**: html2pdf.js
+
+## 📦 Project Structure
+
 ```
-/ (project root)
-├─ index.html      # Main HTML page
-├─ style.css       # Premium CSS styling
-├─ script.js       # Front‑end logic (form, mock AI, Firebase, PDF)
-└─ README.md       # This file
+src/
+├── components/          # React components
+│   ├── InputPanel.tsx   # Trip input form
+│   └── OutputPanel.tsx  # Itinerary display
+├── services/            # Business logic layer
+│   ├── aiService.ts     # Gemini API integration
+│   ├── firebase.ts      # Firebase configuration
+│   ├── itineraryService.ts  # Firestore operations
+│   └── pdfService.ts    # PDF generation
+├── types/               # TypeScript type definitions
+├── hooks/               # Custom React hooks (future)
+└── utils/               # Utility functions (future)
 ```
 
-## Setup & Running Locally
-1. **Prerequisites** – You only need a modern browser (Chrome, Edge, Firefox). No build tools are required.
-2. **Open the app** – Double‑click `index.html` or run a simple static server:
-   ```bash
-   # Using Node.js (if you have it installed)
-   npx -y http-server ./ -p 8080
-   # Then open http://localhost:8080 in your browser
-   ```
-   Or with Python:
-   ```bash
-   python -m http.server 8080
-   ```
-3. **Configure Firebase** (optional for saving trips):
-   - Create a Firebase project at https://console.firebase.google.com.
-   - Enable Firestore (no security rules needed for hackathon).
-   - Copy the project’s config object and replace the placeholder in `script.js` (the `firebaseConfig` constant).
-4. **Replace mock AI** – When you have access to Gemini or another LLM API, replace the `mockGenerateItinerary` function in `script.js` with a real call.
+## 🛠️ Setup
 
-## Development Tips
-- The UI is responsive; you can adjust the layout in `style.css`.
-- To add more fields or validation, edit the form in `index.html` and update the JavaScript accordingly.
-- For production, consider adding proper Firebase security rules and a real backend.
+### Prerequisites
 
-## License
-MIT – Feel free to modify and share for the hackathon.
+- Node.js 18+ and npm
+- Firebase project
+- Google Gemini API key
+
+### Installation
+
+1. **Clone and install dependencies**:
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment variables**:
+   ```bash
+   cp .env.example .env
+   ```
+   
+   Edit `.env` and add your credentials:
+   - Firebase configuration from Firebase Console
+   - Gemini API key from Google AI Studio
+
+3. **Run development server**:
+   ```bash
+   npm run dev
+   ```
+
+4. **Build for production**:
+   ```bash
+   npm run build
+   ```
+
+## 🔧 Configuration
+
+### Firebase Setup
+
+1. Create a project at [Firebase Console](https://console.firebase.google.com)
+2. Enable Firestore Database
+3. Copy your config and add to `.env`
+
+### Gemini API Setup
+
+1. Get API key from [Google AI Studio](https://makersuite.google.com/app/apikey)
+2. Add to `.env` as `VITE_GEMINI_API_KEY`
+
+## 🎯 Features
+
+- ✅ Natural language trip planning
+- ✅ Dietary preference enforcement (Vegetarian, Jain, Vegan, Halal)
+- ✅ Budget-aware itinerary generation
+- ✅ Day-by-day activity planning
+- ✅ Google Maps integration
+- ✅ Save trips to Firebase
+- ✅ PDF export for offline use
+- ✅ Responsive design
+
+## 📝 Development
+
+The app uses mock data by default. To enable real AI generation:
+
+1. Add your Gemini API key to `.env`
+2. The app will automatically use the real API
+
+## 🚢 Deployment
+
+### Firebase Hosting (Recommended)
+
+```bash
+npm run build
+npm install -g firebase-tools
+firebase login
+firebase init hosting
+firebase deploy
+```
+
+### Other Options
+
+- **Vercel**: Connect your Git repo
+- **Netlify**: Drag and drop the `dist` folder
+- **GitHub Pages**: Use `gh-pages` package
+
+## 📄 License
+
+MIT
+
+## 🤝 Contributing
+
+This is a hackathon project. Feel free to fork and improve!
