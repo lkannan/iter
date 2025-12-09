@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 import type { TripRequest, Itinerary, DayItinerary, MapLocation } from '../types';
 
 // Mock geocoding data for Indian cities
@@ -26,7 +26,7 @@ const CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
 };
 
 /**
- * AI Service using Google Generative AI SDK
+ * AI Service using the new unified @google/genai SDK
  */
 export const aiService = {
     async generateItinerary(request: TripRequest): Promise<Itinerary> {
@@ -44,40 +44,30 @@ export const aiService = {
     },
 
     async callGeminiAPI(request: TripRequest, apiKey: string): Promise<Itinerary> {
-        const genAI = new GoogleGenerativeAI(apiKey);
+        // Initialize the new unified GenAI client
+        const ai = new GoogleGenAI({ apiKey });
 
-        // Use gemini-1.5-flash which supports JSON mode
-        // If this fails, we'll try gemini-pro as fallback
-        let model;
-        let useJsonMode = true;
+        const prompt = this.buildPrompt(request);
 
         try {
-            model = genAI.getGenerativeModel({
-                model: "gemini-2.0-flash", // Using 2.0 which is available
-                generationConfig: {
+            // Call the model using the new API structure
+            const response = await ai.models.generateContent({
+                model: "gemini-2.5-flash",  // Using latest 2.5 Flash model
+                contents: prompt,
+                config: {
                     temperature: 0.7,
                     responseMimeType: "application/json",
                 }
             });
-        } catch {
-            // Fallback to gemini-2.0-flash-lite without JSON mode
-            console.log("Falling back to gemini-2.0-flash-lite without JSON mode");
-            model = genAI.getGenerativeModel({
-                model: "gemini-2.0-flash-lite",
-                generationConfig: {
-                    temperature: 0.7,
-                }
-            });
-            useJsonMode = false;
-        }
 
-        const prompt = this.buildPrompt(request, useJsonMode);
-
-        try {
-            const result = await model.generateContent(prompt);
-            const response = await result.response;
-            const text = response.text();
-
+            // The new SDK returns text as a property, not a method
+            // Try both approaches for compatibility
+            let text: string;
+            if (typeof response.text === 'function') {
+                text = response.text();
+            } else {
+                text = response.text as string;
+            }
             console.log("Gemini API Response:", text);
 
             // Parse the JSON response
@@ -93,7 +83,6 @@ export const aiService = {
             } catch (parseError) {
                 console.error("Failed to parse Gemini response as JSON:", parseError);
                 console.log("Raw response:", text);
-                // Fall back to mock if parsing fails
                 return this.generateMockItinerary(request);
             }
 
@@ -120,61 +109,14 @@ export const aiService = {
             return itinerary;
         } catch (error: any) {
             console.error("Gemini API Error:", error);
-
-            // If we get a 404 with gemini-1.5-flash, try gemini-pro
-            if (error.message?.includes('404') && model.model?.includes('1.5')) {
-                console.log("Retrying with gemini-pro...");
-                const proModel = genAI.getGenerativeModel({
-                    model: "gemini-pro",
-                    generationConfig: {
-                        temperature: 0.7,
-                    }
-                });
-
-                const proPrompt = this.buildPrompt(request, false);
-                const result = await proModel.generateContent(proPrompt);
-                const response = await result.response;
-                const text = response.text();
-
-                console.log("Gemini Pro Response:", text);
-
-                // Try to extract JSON
-                const jsonMatch = text.match(/\{[\s\S]*\}/);
-                if (jsonMatch) {
-                    const aiData = JSON.parse(jsonMatch[0]);
-                    return {
-                        tripRequest: request,
-                        days: aiData.days.map((day: any) => ({
-                            day: day.day,
-                            title: day.title || `Day ${day.day}: Exploring ${request.destination}`,
-                            activities: day.activities || [],
-                            meals: {
-                                breakfast: day.breakfast || day.meals?.breakfast,
-                                lunch: day.lunch || day.meals?.lunch,
-                                dinner: day.dinner || day.meals?.dinner,
-                            },
-                            accommodation: day.accommodation,
-                            estimatedCost: day.estimatedCost || day.estimated_cost || 0,
-                            mapLink: `https://www.google.com/maps/search/${encodeURIComponent(request.destination)}`,
-                            location: this.getLocationForDay(request.destination, day.day),
-                        })),
-                        totalEstimatedCost: aiData.totalEstimatedCost || aiData.total_estimated_cost || 0,
-                    };
-                }
-            }
-
-            throw new Error(`Failed to generate itinerary: ${error}`);
+            throw new Error(`Failed to generate itinerary: ${error.message || error}`);
         }
     },
 
-    buildPrompt(request: TripRequest, jsonMode: boolean = true): string {
+    buildPrompt(request: TripRequest): string {
         const startDate = new Date(request.startDate);
         const endDate = new Date(request.endDate);
         const dayCount = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-
-        const jsonInstruction = jsonMode
-            ? `Return ONLY a valid JSON object with no additional text or markdown.`
-            : `Return your response as a JSON object wrapped in \`\`\`json code blocks.`;
 
         return `You are an expert travel planner for Indian travelers. Generate a detailed ${dayCount}-day itinerary for ${request.destination}.
 
@@ -193,9 +135,9 @@ export const aiService = {
 4. Distribute the budget across ${dayCount} days (approximately ₹${Math.floor(request.budget / dayCount)} per day)
 5. Ensure total cost is within ₹${request.budget}
 6. Include morning, afternoon, and evening activities for each day
-7. Use REAL tourist attractions, not generic placeholders
+7. Use REAL tourist attractions, beaches, temples, markets - not generic placeholders
 
-${jsonInstruction}
+Return ONLY a valid JSON object with no additional text or markdown.
 
 Expected JSON format:
 {
@@ -204,14 +146,14 @@ Expected JSON format:
       "day": 1,
       "title": "Day 1: Arrival and Beach Exploration",
       "activities": [
-        "Morning: Arrival and check-in at hotel",
-        "Afternoon: Visit Baga Beach and enjoy water sports",
-        "Evening: Sunset at Anjuna Beach followed by dinner at Curlies"
+        "Morning: Arrival at Goa Airport, check-in at hotel",
+        "Afternoon: Visit Calangute Beach, try water sports",
+        "Evening: Sunset at Baga Beach, dinner at Brittos"
       ],
       "breakfast": "South Indian breakfast at hotel",
       "lunch": "Seafood at Martin's Corner, Betalbatim",
-      "dinner": "Goan thali at Ritz Classic",
-      "accommodation": "Taj Holiday Village, Candolim",
+      "dinner": "Goan thali at Ritz Classic, Panjim",
+      "accommodation": "Taj Holiday Village, Candolim - ₹5000/night",
       "estimatedCost": 8000
     }
   ],
