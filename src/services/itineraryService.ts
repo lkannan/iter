@@ -1,6 +1,6 @@
 import { collection, addDoc, doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase';
-import { Itinerary } from '../types';
+import type { Itinerary } from '../types';
 
 const COLLECTION_NAME = 'itineraries';
 
